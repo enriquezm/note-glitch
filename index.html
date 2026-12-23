@@ -48,6 +48,9 @@ dd small{font-size:15px;color:var(--y);font-weight:700;margin-left:4px}
 #floors svg{display:block;flex:none;transform-origin:50% 100%}
 #tl{font-weight:700;font-size:14px;line-height:20px;white-space:nowrap}
 #floors svg.new{animation:build .6s both}#pal.hop{animation:hop .6s both}.shake #floors,.shake #pal{animation:shake .4s}
+#tower .fall{position:absolute;z-index:3;opacity:0;pointer-events:none;animation:fall .8s ease-in}#pal.drop{animation:drop .5s both}
+@keyframes fall{0%{transform:none;opacity:1}25%{transform:translate(-14px,-16px) rotate(-25deg);opacity:1}85%{opacity:1}100%{transform:translate(-46px,190px) rotate(-200deg);opacity:0}}
+@keyframes drop{0%{transform:translateY(-30px)}55%{transform:scale(1.2,.75)}100%{transform:none}}
 @keyframes build{0%{transform:scale(1.25,0)}45%{transform:scale(.85,1.25)}70%{transform:scale(1.12,.86)}100%{transform:none}}
 @keyframes hop{0%{transform:translateY(30px)}45%{transform:translateY(-22px) rotate(-10deg)}80%{transform:scale(1.12,.86)}100%{transform:none}}
 @keyframes shake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
@@ -186,14 +189,17 @@ function tower(){
   if(n===built)return;
   // Floors shrink so the whole tower stays in view; past the smallest size, only the top shows.
   const W=el.clientWidth,room=el.clientHeight-$('pal').clientHeight-40,H=Math.max(18,Math.min(W*8/14,room/Math.max(n,1)));
-  const from=Math.max(0,n-Math.max(1,Math.floor(room/H+.01))),grew=built>=0&&n===built+1;let h='';
+  const from=Math.max(0,n-Math.max(1,Math.floor(room/H+.01))),grew=built>=0&&n===built+1,lost=s.phase==='miss'&&n===built-1;let h='';
+  // A knocked-off floor tumbles away as a loose copy while the real stack is redrawn below.
+  if(lost){const f=$('floors').lastElementChild,a=f.getBoundingClientRect(),t=el.getBoundingClientRect(),c=f.cloneNode(true);
+    c.setAttribute('class','fall');c.style.margin=0;c.style.left=a.left-t.left+'px';c.style.top=a.top-t.top+'px';el.append(c);setTimeout(()=>c.remove(),800)}
   for(let i=from;i<n;i++){
     const art=FLOOR[i?1+(i-1)%4:0],[b,p]=PAINT[i%3],col={k:'#0a0a0a',w:'#fff',b,p};
     h+=`<svg viewBox="0 0 14 8" shape-rendering="crispEdges" style="height:${H}px;width:${H*14/8}px;margin-left:${i?(i%2?3:-3):0}px"${grew&&i===n-1?' class="new"':''}>`+art.map((r,y)=>[...r].map((q,x)=>`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${col[q]}"/>`).join('')).join('')+'</svg>';
   }
   $('floors').innerHTML=h;$('tl').textContent=n?n+(n===1?' floor':' floors'):'Tower';
   el.setAttribute('aria-label',n?`Your tower has ${n} floor${n===1?'':'s'}`:'No tower yet. Get 5 in a row to build a floor');
-  $('pal').classList.remove('hop');if(grew){void el.offsetWidth;$('pal').classList.add('hop')}
+  $('pal').classList.remove('hop','drop');if(grew||lost){void el.offsetWidth;$('pal').classList.add(grew?'hop':'drop')}
   built=n;
 }
 addEventListener('resize',()=>{built=-1;tower()});
@@ -218,7 +224,7 @@ function render(){
   document.querySelectorAll('#keys button').forEach(b=>{b.disabled=over;b.className=(s.phase==='right'||s.phase==='miss')&&b.dataset.n===letter(s.card)?'good':s.phase==='miss'&&b.dataset.n===s.said?'bad':''});
   pal(s.phase==='right'?'good':s.phase==='miss'||over?'bad':'');
   if(over){
-    $('fin').textContent=`${s.score} points, best run ${s.top} in a row${s.tower?`, tower ${s.tower} floor${s.tower===1?'':'s'} tall`:''}${s.record?'. New high score!':''}`;
+    $('fin').textContent=`${s.score} points, best run ${s.top} in a row${s.tall?`, tallest tower ${s.tall} floor${s.tall===1?'':'s'}`:''}${s.record?'. New high score!':''}`;
     const w=Object.values(s.missed).map(k=>`${letter(k)} ${place(k)}`);
     $('weak').textContent='Review: '+w.join('; ')+'.';
   }else{
@@ -241,7 +247,7 @@ function deal(){
   let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<d.length-1&&(r-=w[i])>0)i++;
   s.card=d[i];s.phase='ask';s.said='';render();
 }
-function fresh(){clearTimeout(timer);Object.assign(s,{score:0,streak:0,tower:0,top:0,lives:3,right:0,total:0,missed:{},record:false,card:null});deal()}
+function fresh(){clearTimeout(timer);Object.assign(s,{score:0,streak:0,tower:0,tall:0,top:0,lives:3,right:0,total:0,missed:{},record:false,card:null});deal()}
 function answer(n){
   if(s.phase==='miss'){if(n===letter(s.card)){tone(pitch(s.card),'triangle',.5,.3);if(s.lives<1&&s.mode==='lives'){s.phase='over';render();$('again').focus({preventScroll:true})}else deal()}return}
   if(s.phase!=='ask')return;
@@ -249,11 +255,11 @@ function answer(n){
   if(n===letter(s.card)){
     st[0]++;s.right++;const pts=s.mode==='lives'?' +'+10*mult():'';
     if(s.mode==='lives'){s.score+=10*mult();if(s.score>n0(mem.best[deckKey()])){mem.best[deckKey()]=s.score;s.record=true}}
-    s.streak++;if(s.streak%5===0)s.tower=n0(s.tower)+1;s.top=Math.max(s.top,s.streak);mem.streak=Math.max(mem.streak,s.streak);
+    s.streak++;if(s.streak%5===0){s.tower=n0(s.tower)+1;s.tall=Math.max(n0(s.tall),s.tower)}s.top=Math.max(s.top,s.streak);mem.streak=Math.max(mem.streak,s.streak);
     toast(s.streak%5?CHEER[s.total%5]+'!'+pts:s.streak+' in a row!'+pts,s.streak%5===0);
     s.phase='right';tone(pitch(s.card),'triangle',.7,.3);timer=setTimeout(deal,800);
   }else{
-    st[1]++;s.streak=0;$('toast').replaceChildren();s.missed[id(s.card)]=s.card;s.said=n;if(s.mode==='lives')s.lives--;
+    st[1]++;s.streak=0;$('toast').replaceChildren();s.missed[id(s.card)]=s.card;s.said=n;if(s.mode==='lives'){s.lives--;s.tower=Math.max(0,n0(s.tower)-1)}
     s.phase='miss';tone(92,'sawtooth',.28,.14);
   }
   local();save();render();
