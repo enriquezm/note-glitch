@@ -40,9 +40,9 @@ dd small{font-size:15px;color:var(--y);font-weight:700;margin-left:4px}
 </style>
 <dl id="hud"><div><dt id="l1">Score</dt><dd id="score">0</dd></div><div><dt>Streak</dt><dd><span id="streak">0</span><small id="mult"></small></dd></div><div><dt id="l3">High score</dt><dd id="best">0</dd></div></dl>
 <style>
-#wrap{flex:1;display:flex;flex-direction:column;position:relative;padding:34px 80px 0 0;min-height:330px}
+#wrap{flex:1;display:flex;flex-direction:column;position:relative;padding:54px 80px 0 0;min-height:350px}
 /* the tower: one floor per 5 in a row, with the pal on top */
-#tower{position:absolute;right:0;top:0;bottom:0;width:62px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+#tower{position:absolute;right:0;top:54px;bottom:0;width:62px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 #pal{width:50px;height:42px;flex:none;position:relative;z-index:2}
 #floors{display:flex;flex-direction:column-reverse;align-items:center;width:100%;border-bottom:5px solid var(--k)}
 #floors svg{display:block;flex:none;transform-origin:50% 100%}
@@ -55,7 +55,13 @@ dd small{font-size:15px;color:var(--y);font-weight:700;margin-left:4px}
 @keyframes hop{0%{transform:translateY(30px)}45%{transform:translateY(-22px) rotate(-10deg)}80%{transform:scale(1.12,.86)}100%{transform:none}}
 @keyframes shake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
 @media(min-width:600px){#wrap{padding-right:122px}#tower{width:96px}#pal{width:66px;height:55px}}
-#life{position:absolute;left:0;top:4px;display:flex;gap:6px;align-items:center;height:24px;font-weight:700}
+#bar{position:absolute;inset:0 0 auto;height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
+#life{display:flex;gap:6px;align-items:center;white-space:nowrap}#life .new{animation:build .5s both;transform-origin:50% 100%}
+#shop{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#bank{display:flex;align-items:center;gap:5px;font-size:18px;font-weight:900}#bank svg{width:20px;height:20px}
+#buy{height:44px;padding:0 10px;border:3px solid var(--k);background:var(--w);font-weight:900;display:flex;align-items:center;gap:6px}
+#buy svg{width:23px;height:20px}#buy:not(:disabled){box-shadow:-3px 3px 0 var(--c),3px 4px 0 var(--m)}#buy:active{background:var(--c)}
+#buy:disabled{cursor:default;color:#555;background:#e8e4c8;border-color:#555}#buy:disabled svg{opacity:.45}
 #life svg{width:32px;height:28px;display:block}
 #card{flex:1;background:var(--w);border:4px solid var(--k);box-shadow:-7px 5px 0 var(--c),7px 9px 0 var(--m);display:flex;flex-direction:column;justify-content:center;padding:8px 12px 12px;position:relative}
 #pic{flex:1;min-height:190px;position:relative}#staff{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -75,7 +81,7 @@ dd small{font-size:15px;color:var(--y);font-weight:700;margin-left:4px}
 #again{margin-top:12px;min-height:52px;padding:0 28px;border:0;background:var(--k);color:var(--y);font-weight:900;font-size:18px;box-shadow:-5px 4px 0 var(--c),5px 6px 0 var(--m)}
 </style>
 <section id="wrap">
-<div id="life"></div>
+<div id="bar"><div id="life"></div><div id="shop"><span id="bank" role="img"></span><button id="buy"></button></div></div>
 <div id="tower" role="img"><svg id="pal" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-hidden="true"></svg><div id="floors"></div><span id="tl"></span></div>
 <div id="card" class="idle"><div id="pic"><svg id="staff" viewBox="0 0 340 226" role="img"></svg></div><p id="msg" aria-live="polite"></p>
 <div id="over" hidden><h2>Game over</h2><p id="fin"></p><p id="weak"></p><button id="again">Play again</button></div><div id="toast" aria-hidden="true"></div></div>
@@ -103,7 +109,7 @@ const spans={staff:{treble:[-2,8],bass:[0,10]},ledger:{treble:[-4,12],bass:[-4,1
 const S=22,B=158,Y=p=>B-p*S/2;
 
 let s={clef:'treble',range:'staff',mode:'lives',sound:true};
-let mem={best:{},streak:0,stats:{}},timer=0,ac;
+let mem={best:{},streak:0,stats:{},earned:0,spent:0},timer=0,ac;
 const deckKey=()=>s.clef+'-'+s.range;
 const deck=()=>(s.clef==='both'?['treble','bass']:[s.clef]).flatMap(c=>{const[a,b]=spans[s.range][c];return Array.from({length:b-a+1},(_,i)=>({c,p:a+i}))});
 
@@ -115,6 +121,8 @@ function merge(d){
   if(!d||typeof d!=='object')return;
   for(const[k,v]of Object.entries(d.best||{}))mem.best[k]=Math.max(n0(mem.best[k]),n0(v));
   mem.streak=Math.max(mem.streak,n0(d.streak));
+  // Two totals that only ever go up, so merging an older save can't refund a purchase.
+  for(const k of['earned','spent'])mem[k]=Math.max(n0(mem[k]),n0(d[k]));
   for(const[k,v]of Object.entries(d.stats||{})){const o=mem.stats[k]||[0,0];mem.stats[k]=[Math.max(o[0],n0(v?.[0])),Math.max(o[1],n0(v?.[1]))]}
 }
 async function cloud(){
@@ -205,6 +213,19 @@ function tower(){
 addEventListener('resize',()=>{built=-1;tower()});
 const HEART=['.kk...kk.','kmmk.kmmk','kwmmkmmmk','kwmmmmmmk','.kmmmmmk.','..kmmmk..','...kmk...','....k....'];
 const heart=full=>'<svg viewBox="0 0 9 8" shape-rendering="crispEdges">'+HEART.map((r,y)=>[...r].map((q,x)=>q==='.'||(q!=='k'&&!full)?'':`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{k:'#0a0a0a',m:'#ff1f8f',w:'#fff'}[q]}"/>`).join('')).join('')+'</svg>';
+const COIN=['..kkkk..','.kcccck.','kcwwccck','kcwcccck','kcccccck','kcccccck','.kcccck.','..kkkk..'];
+const coin='<svg viewBox="0 0 8 8" shape-rendering="crispEdges">'+COIN.map((r,y)=>[...r].map((q,x)=>q==='.'?'':`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{k:'#0a0a0a',c:'#00d9ff',w:'#fff'}[q]}"/>`).join('')).join('')+'</svg>';
+// Hearts: 3 at most, and each one bought in a game doubles the price of the next, so no run lasts forever.
+const MAXL=3,PRICE=200,wallet=()=>Math.max(0,n0(mem.earned)-n0(mem.spent)),price=()=>PRICE*2**n0(s.bought);
+const short=v=>v<1e5?String(v):v<1e6?Math.floor(v/1e3)+'k':Math.floor(v/1e5)/10+'M';
+const canBuy=()=>s.mode==='lives'&&s.phase!=='over'&&s.lives<MAXL&&wallet()>=price();
+function buy(){
+  if(!canBuy())return;
+  mem.spent=n0(mem.spent)+price();s.bought=n0(s.bought)+1;s.lives++;
+  tone(660,'square',.1,.06);setTimeout(()=>tone(990,'square',.18,.06),90);
+  toast('+1 heart!',true);local();save();render();
+  $('life').children[s.lives-1]?.classList.add('new');
+}
 const mult=()=>Math.min(5,1+Math.floor(s.streak/5));
 function hud(){
   const pr=s.mode==='practice';
@@ -212,6 +233,9 @@ function hud(){
   $('streak').textContent=s.streak;$('mult').textContent=!pr&&mult()>1?'×'+mult():'';
   $('l3').textContent=pr?'Best streak':'High score';$('best').textContent=pr?mem.streak:n0(mem.best[deckKey()]);
   $('life').innerHTML=pr?'Practice, no lives':[0,1,2].map(i=>heart(i<s.lives)).join('');
+  $('shop').hidden=pr;$('bank').innerHTML=coin+short(wallet());$('bank').setAttribute('aria-label',wallet()+' points to spend');
+  $('buy').innerHTML=heart(true)+'<span>'+short(price())+'</span>';$('buy').disabled=!canBuy();
+  $('buy').setAttribute('aria-label',`Buy a heart for ${price()} points`+(s.lives>=MAXL?'. Hearts are full':''));
   if(!pr){$('life').setAttribute('role','img');$('life').setAttribute('aria-label',s.lives+' lives left')}else{$('life').removeAttribute('role');$('life').removeAttribute('aria-label')}
 }
 function render(){
@@ -229,7 +253,7 @@ function render(){
     $('weak').textContent='Review: '+w.join('; ')+'.';
   }else{
     staff();
-    $('msg').textContent=s.phase==='right'?`${letter(s.card)}!${s.streak%5?'':' '+s.streak+' in a row'}`:s.phase==='miss'?`${letter(s.card)} is ${place(s.card)}. Press ${letter(s.card)} to go on.`:'Which note is this?';
+    $('msg').textContent=s.phase==='right'?`${letter(s.card)}!${s.streak%5?'':' '+s.streak+' in a row'}`:s.phase==='miss'?`${letter(s.card)} is ${place(s.card)}. ${s.mode==='lives'&&s.lives<1?(canBuy()?`Buy a heart, or press ${letter(s.card)} to end.`:`Press ${letter(s.card)} to end.`):`Press ${letter(s.card)} to go on.`}`:'Which note is this?';
   }
 }
 
@@ -247,14 +271,14 @@ function deal(){
   let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<d.length-1&&(r-=w[i])>0)i++;
   s.card=d[i];s.phase='ask';s.said='';render();
 }
-function fresh(){clearTimeout(timer);Object.assign(s,{score:0,streak:0,tower:0,tall:0,top:0,lives:3,right:0,total:0,missed:{},record:false,card:null});deal()}
+function fresh(){clearTimeout(timer);Object.assign(s,{score:0,streak:0,tower:0,tall:0,bought:0,top:0,lives:3,right:0,total:0,missed:{},record:false,card:null});deal()}
 function answer(n){
   if(s.phase==='miss'){if(n===letter(s.card)){tone(pitch(s.card),'triangle',.5,.3);if(s.lives<1&&s.mode==='lives'){s.phase='over';render();$('again').focus({preventScroll:true})}else deal()}return}
   if(s.phase!=='ask')return;
   const st=mem.stats[id(s.card)]??=[0,0];s.total++;
   if(n===letter(s.card)){
     st[0]++;s.right++;const pts=s.mode==='lives'?' +'+10*mult():'';
-    if(s.mode==='lives'){s.score+=10*mult();if(s.score>n0(mem.best[deckKey()])){mem.best[deckKey()]=s.score;s.record=true}}
+    if(s.mode==='lives'){s.score+=10*mult();mem.earned=n0(mem.earned)+10*mult();if(s.score>n0(mem.best[deckKey()])){mem.best[deckKey()]=s.score;s.record=true}}
     s.streak++;if(s.streak%5===0){s.tower=n0(s.tower)+1;s.tall=Math.max(n0(s.tall),s.tower)}s.top=Math.max(s.top,s.streak);mem.streak=Math.max(mem.streak,s.streak);
     toast(s.streak%5?CHEER[s.total%5]+'!'+pts:s.streak+' in a row!'+pts,s.streak%5===0);
     s.phase='right';tone(pitch(s.card),'triangle',.7,.3);timer=setTimeout(deal,800);
@@ -272,7 +296,7 @@ addEventListener('keydown',e=>{
 });
 for(const i of['clef','range','mode'])$(i).onchange=e=>{s[i]=e.target.value;e.target.blur();local();fresh()};
 $('sound').onclick=()=>{s.sound=!s.sound;local();$('sound').textContent=s.sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',s.sound)};
-$('again').onclick=fresh;
+$('again').onclick=fresh;$('buy').onclick=buy;
 $('bg').innerHTML=[[0,9,34,5,'c'],[22,11,18,2,'m'],[72,18,28,7,'m'],[84,23,16,2,'c'],[0,41,14,9,'m'],[4,49,22,2,'k'],[80,52,20,11,'c'],[74,61,12,2,'w'],[0,71,24,4,'w'],[0,76,12,8,'c'],[70,83,30,5,'m'],[88,87,12,3,'k'],[10,93,40,3,'c']].map(([x,y,w,h,c])=>`<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;background:var(--${c})"></i>`).join('');
 
 try{const d=JSON.parse(localStorage.getItem('note-glitch')||'{}');merge(d.mem);const o=d.o||{};
