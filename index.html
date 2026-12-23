@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Note glitch</title>
+<meta name="claude:search" content="A flash card game for learning to read piano sheet music. A note appears on the treble or bass staff and the player names it with a letter from A to G, by tapping a piano key or typing. It keeps streaks, lives, a score multiplier and high scores. Bright yellow, cyan and magenta 2D glitch look. Also known as a note reading trainer or sight reading quiz.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&family=Rubik+Glitch&display=swap">
+<style>
+:root{color-scheme:light;--y:#ffe500;--k:#0a0a0a;--w:#fff;--c:#00d9ff;--m:#ff1f8f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--y);color:var(--k);font:500 16px/1.4 Rubik,system-ui,sans-serif;overflow-x:clip;touch-action:manipulation}
+button,select{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:4px solid var(--m);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* torn colour bars behind the game */
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden}
+#bg i{position:absolute;display:block}
+main{max-width:760px;min-height:100%;margin:auto;padding:12px 16px 20px;display:flex;flex-direction:column;gap:12px}
+</style></head><body>
+<div id="bg" aria-hidden="true"></div>
+<main>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:400 clamp(32px,9vw,48px)/1.05 "Rubik Glitch",Rubik,sans-serif;margin:0}
+#sound{min-height:44px;padding:0 14px;border:3px solid var(--k);background:var(--w);font-weight:700;white-space:nowrap}
+#opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+select{width:100%;height:44px;border:3px solid var(--k);border-radius:0;background:var(--w);font-weight:700;padding:0 6px}
+</style>
+<header><h1>Note glitch</h1><button id="sound" aria-pressed="true">Sound on</button></header>
+<div id="opts">
+<select id="clef" aria-label="Clef"><option value="treble">Treble</option><option value="bass">Bass</option><option value="both">Both clefs</option></select>
+<select id="range" aria-label="Notes"><option value="staff">On staff</option><option value="ledger">+ Ledgers</option></select>
+<select id="mode" aria-label="Mode"><option value="lives">3 lives</option><option value="practice">Practice</option></select>
+</div>
+<style>
+#hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--k);color:var(--w);margin:0}
+#hud div{padding:8px 12px}#hud div+div{border-left:3px solid var(--y)}
+dt{font-size:14px}dd{margin:0;font-weight:900;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+dd small{font-size:15px;color:var(--y);font-weight:700;margin-left:4px}
+</style>
+<dl id="hud"><div><dt id="l1">Score</dt><dd id="score">0</dd></div><div><dt>Streak</dt><dd><span id="streak">0</span><small id="mult"></small></dd></div><div><dt id="l3">High score</dt><dd id="best">0</dd></div></dl>
+<style>
+#wrap{flex:1;display:flex;flex-direction:column;position:relative;padding-top:34px;min-height:330px}
+#pal{position:absolute;top:-6px;right:28px;width:60px;height:50px;z-index:2}
+#life{position:absolute;left:0;top:4px;display:flex;gap:6px;align-items:center;height:24px;font-weight:700}
+#life svg{width:32px;height:28px;display:block}
+#card{flex:1;background:var(--w);border:4px solid var(--k);box-shadow:-7px 5px 0 var(--c),7px 9px 0 var(--m);display:flex;flex-direction:column;justify-content:center;padding:8px 12px 12px;position:relative}
+#pic{flex:1;min-height:190px;position:relative}#staff{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* the face stays plain black on white; only the card's edges glitch */
+.idle{animation:edge 5s steps(1) infinite}.hit{animation:tear .4s steps(1)}
+#card.ok{box-shadow:-10px 8px 0 var(--c),10px 12px 0 var(--c)}
+@keyframes edge{0%,94%{box-shadow:-7px 5px 0 var(--c),7px 9px 0 var(--m)}95%{box-shadow:-13px 2px 0 var(--m),12px 5px 0 var(--c)}97%{box-shadow:-4px 10px 0 var(--c),13px 3px 0 var(--m)}}
+@keyframes tear{0%{box-shadow:-15px -6px 0 var(--m),14px 12px 0 var(--c)}30%{box-shadow:-12px 12px 0 var(--c),15px -7px 0 var(--m)}60%{box-shadow:-14px 3px 0 var(--m),10px 9px 0 var(--c)}}
+/* toast: a big banner over the message area, gone before the next note is dealt */
+#toast{position:absolute;z-index:3;bottom:10px;left:-14px;right:-14px;display:flex;justify-content:center;pointer-events:none}
+#toast b{background:var(--k);color:var(--y);font-weight:900;font-size:clamp(28px,8vw,52px);line-height:1;padding:20px 22px;white-space:nowrap;box-shadow:-7px 5px 0 var(--c),7px 9px 0 var(--m);animation:pop .8s both}
+#toast b.big{background:var(--m);color:var(--k);box-shadow:-7px 5px 0 var(--c),7px 9px 0 var(--k)}
+@keyframes pop{0%{transform:translateY(50px) scale(.4);opacity:0}12%{transform:translate(-12px,-10px) scale(1.12) skewX(-14deg);opacity:1}20%{transform:translate(9px,3px) skewX(9deg)}28%,82%{transform:none;opacity:1}90%{transform:translateX(16px) skewX(-18deg);opacity:1}100%{transform:translate(-40px,-10px) skewX(24deg);opacity:0}}
+#msg{margin:0;min-height:46px;display:grid;place-content:center;text-align:center;font-weight:700;font-size:17px;line-height:1.3}
+#over{text-align:center}#over h2{font:400 clamp(32px,9vw,46px)/1.05 "Rubik Glitch",Rubik,sans-serif;margin:0 0 8px}
+#over p{margin:6px auto;max-width:34em}#fin{font-size:20px;font-weight:700}
+#again{margin-top:12px;min-height:52px;padding:0 28px;border:0;background:var(--k);color:var(--y);font-weight:900;font-size:18px;box-shadow:-5px 4px 0 var(--c),5px 6px 0 var(--m)}
+</style>
+<section id="wrap">
+<div id="life"></div><svg id="pal" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-hidden="true"></svg>
+<div id="card" class="idle"><div id="pic"><svg id="staff" viewBox="0 0 340 226" role="img"></svg></div><p id="msg" aria-live="polite"></p>
+<div id="over" hidden><h2>Game over</h2><p id="fin"></p><p id="weak"></p><button id="again">Play again</button></div><div id="toast" aria-hidden="true"></div></div>
+</section>
+<style>
+#keys{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:clamp(150px,24vh,210px);background:var(--k);gap:3px;padding:4px;margin-top:8px}
+#keys button{border:0;background:var(--w);padding:0 0 10px;display:flex;align-items:flex-end;justify-content:center;font-weight:900;font-size:28px;line-height:1}
+@media(hover:hover){#keys button:hover{background:var(--y)}}#keys button:active{background:var(--c)}
+#keys button.good{background:var(--c)}#keys button.bad{background:var(--m)}
+#keys i{position:absolute;top:0;width:8.4%;height:56%;background:var(--k);transform:translateX(-50%);pointer-events:none;border-bottom:6px solid var(--m)}
+</style>
+<div id="keys" role="group" aria-label="Name the note"></div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),L='CDEFGAB';
+// Clef and notehead outlines: Bravura, (c) Steinberg Media Technologies, SIL Open Font License 1.1. 250 units = one staff space.
+const G={treble:'M376 415C374 427 376 428 382 434C490 535 572 662 572 815C572 902 548 988 507 1048C492 1070 466 1098 455 1098C441 1098 410 1072 390 1050C316 968 292 843 292 739C292 681 299 616 306 575C308 563 309 561 297 551C153 432 0 289 0 87C0 -87 119 -252 364 -252C387 -252 413 -250 433 -246C444 -244 446 -243 448 -255C460 -322 475 -409 475 -456C475 -604 375 -622 316 -622C262 -622 236 -606 236 -593C236 -586 245 -583 268 -576C299 -567 335 -540 335 -482C335 -427 300 -380 239 -380C172 -380 132 -433 132 -495C132 -560 171 -658 322 -658C389 -658 519 -628 519 -458C519 -401 501 -306 490 -244C488 -232 489 -233 503 -227C604 -187 671 -102 671 11C671 139 577 252 430 252C404 252 404 252 401 270ZM470 943C503 943 530 916 530 861C530 750 435 660 356 591C349 585 345 586 343 599C339 625 337 659 337 691C337 847 409 943 470 943ZM361 262C364 243 364 244 346 238C258 208 201 129 201 44C201 -46 248 -110 316 -133C324 -136 336 -139 343 -139C351 -139 355 -134 355 -128C355 -121 347 -118 340 -115C298 -97 268 -54 268 -8C268 49 307 92 368 109C384 113 386 112 388 101L438 -197C440 -208 439 -208 424 -211C408 -214 388 -216 368 -216C193 -216 80 -119 80 20C80 79 90 158 173 252C233 319 279 356 326 394C336 402 338 401 340 390ZM430 103C428 115 429 118 441 117C522 110 589 42 589 -46C589 -109 551 -160 495 -188C483 -194 481 -194 479 -182Z',
+bass:'M252 262C78 262 0 135 0 39C0 -41 42 -110 123 -110C186 -110 229 -66 229 -4C229 60 182 100 133 100C106 100 96 93 83 93C70 93 67 101 67 111C67 151 127 224 229 224C335 224 381 120 381 -37C381 -316 243 -472 10 -605C1 -610 -5 -615 -5 -623C-5 -629 -1 -635 8 -635C13 -635 19 -633 25 -630C271 -510 531 -332 531 -28C531 146 425 262 252 262ZM629 180C598 180 574 156 574 125C574 94 598 70 629 70C660 70 684 94 684 125C684 156 660 180 629 180ZM630 -71C599 -71 576 -94 576 -125C576 -156 599 -179 630 -179C661 -179 684 -156 684 -125C684 -94 661 -71 630 -71Z',
+note:'M97 -125C186 -125 295 -43 295 42C295 93 255 125 198 125C88 125 0 44 0 -42C0 -94 43 -125 97 -125Z'};
+// A card is {c: clef, p: position}; p counts lines and spaces up from the bottom line (0).
+const base={treble:30,bass:18}; // E4 and G2, counted in letters from C0
+const num=k=>base[k.c]+k.p,letter=k=>L[num(k)%7],id=k=>k.c[0]+k.p;
+const spans={staff:{treble:[-2,8],bass:[0,10]},ledger:{treble:[-4,12],bass:[-4,12]}};
+const S=22,B=158,Y=p=>B-p*S/2;
+
+let s={clef:'treble',range:'staff',mode:'lives',sound:true};
+let mem={best:{},streak:0,stats:{}},timer=0,ac;
+const deckKey=()=>s.clef+'-'+s.range;
+const deck=()=>(s.clef==='both'?['treble','bass']:[s.clef]).flatMap(c=>{const[a,b]=spans[s.range][c];return Array.from({length:b-a+1},(_,i)=>({c,p:a+i}))});
+
+/* ---------- saving: this browser at once, then the player's private store ---------- */
+let save=()=>{};
+function local(){try{localStorage.setItem('note-glitch',JSON.stringify({mem,o:{clef:s.clef,range:s.range,mode:s.mode,sound:s.sound}}))}catch{}}
+const n0=v=>Number.isFinite(v)&&v>0?Math.floor(v):0;
+function merge(d){
+  if(!d||typeof d!=='object')return;
+  for(const[k,v]of Object.entries(d.best||{}))mem.best[k]=Math.max(n0(mem.best[k]),n0(v));
+  mem.streak=Math.max(mem.streak,n0(d.streak));
+  for(const[k,v]of Object.entries(d.stats||{})){const o=mem.stats[k]||[0,0];mem.stats[k]=[Math.max(o[0],n0(v?.[0])),Math.max(o[1],n0(v?.[1]))]}
+}
+async function cloud(){
+  try{
+    const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    const me=db&&user&&await user.id();if(!me)return;
+    const doc=db.doc('data/users/'+me+'/progress');
+    let ready=false,busy=false,last='',t;
+    const push=async()=>{
+      const j=JSON.stringify(mem);if(!ready||busy||j===last)return;
+      busy=true;try{await doc.set(JSON.parse(j));last=j}catch{}
+      busy=false;if(last===j&&JSON.stringify(mem)!==j)save();
+    };
+    save=()=>{clearTimeout(t);t=setTimeout(push,1500)};
+    doc.onSnapshot(q=>{if(q.exists)merge(q.data());if(!q.metadata?.fromCache&&!ready){ready=true;save()}local();hud()},()=>{});
+  }catch{}
+}
+
+/* ---------- sound ---------- */
+function tone(f,type,len,vol){
+  if(!s.sound)return;
+  try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+    o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);
+    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)}catch{}
+}
+function pitch(k){const n=num(k),midi=12*(Math.floor(n/7)+1)+[0,2,4,5,7,9,11][n%7];return 440*2**((midi-69)/12)}
+
+/* ---------- drawing ---------- */
+function staff(){
+  const k=s.card,x=214,y=Y(k.p),z=S/250,up=k.p<4,g=[];
+  const line=(a,b,p)=>g.push(`<path d="M${a} ${Y(p)}H${b}" stroke="currentColor" stroke-width="2.6"/>`);
+  for(let p=0;p<9;p+=2)line(10,330,p);
+  for(let p=-2;p>=k.p;p-=2)line(x-10,x+36,p);
+  for(let p=10;p<=k.p;p+=2)line(x-10,x+36,p);
+  const put=(d,a,b)=>g.push(`<path d="${d}" transform="translate(${a} ${b}) scale(${z} ${-z})"/>`);
+  put(G[k.c],26,Y(k.c==='treble'?2:6));put(G.note,x,y);
+  const sx=up?x+24.6:x+1.4;g.push(`<path d="M${sx} ${y+(up?-4:4)}V${y+(up?-77:77)}" stroke="currentColor" stroke-width="2.8"/>`);
+  const h=g.join('');
+  $('staff').innerHTML=`<g fill="#000" color="#000">${h}</g>`;
+  $('staff').setAttribute('aria-label',`A note ${place(k)}`);
+}
+const nth=['','first','second','third','fourth','fifth'];
+function place(k){
+  const p=k.p,st=k.c+' staff';
+  if(p>=0&&p<=8)return`on the ${nth[(p>>1)+1]} ${p%2?'space':'line'} of the ${st}`;
+  const far=p<0?-p:p-8,w=p<0?'below':'above',n=far>>1;
+  if(far===1)return`just ${w} the ${st}`;
+  return`${far%2?'just '+w:'on'} the ${nth[n]} ledger line ${w} the ${st}`;
+}
+const SP=['..k......k..','..kkkkkkkk..','.kccccccccmk','kccWWccWWcmk','kccWWccWWcmk','kccccccccccm','kccckkkkccmk','.kccccccccmk','..kkkkkkkk..','..kk....kk..'];
+function pal(m){
+  const col={k:'#0a0a0a',c:m==='bad'?'#ff1f8f':'#00d9ff',m:m==='bad'?'#00d9ff':'#ff1f8f',W:'#fff'};let h='';
+  SP.forEach((r,y)=>[...r].forEach((q,x)=>{if(q!=='.')h+=`<rect x="${x+(m==='bad'&&y>3&&y<7?1:0)}" y="${y}" width="1.03" height="1.03" fill="${col[q]}"/>`}));
+  const eye=(x,y)=>h+=`<rect x="${x}" y="${y}" width="1" height="1" fill="#0a0a0a"/>`;
+  if(m==='bad'){eye(3,3);eye(4,4);eye(8,3);eye(7,4)}else if(m==='good'){eye(3,3);eye(4,3);eye(7,3);eye(8,3)}else{eye(3,4);eye(7,4)}
+  if(s.streak>=5)h+='<rect x="3" y="-1" width="6" height="2" fill="#ff1f8f"/><rect x="3" y="-2" width="1" height="1" fill="#ff1f8f"/><rect x="5" y="-2" width="2" height="1" fill="#ff1f8f"/><rect x="8" y="-2" width="1" height="1" fill="#ff1f8f"/>';
+  $('pal').innerHTML=h;$('pal').style.overflow='visible';
+}
+const HEART=['.kk...kk.','kmmk.kmmk','kwmmkmmmk','kwmmmmmmk','.kmmmmmk.','..kmmmk..','...kmk...','....k....'];
+const heart=full=>'<svg viewBox="0 0 9 8" shape-rendering="crispEdges">'+HEART.map((r,y)=>[...r].map((q,x)=>q==='.'||(q!=='k'&&!full)?'':`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{k:'#0a0a0a',m:'#ff1f8f',w:'#fff'}[q]}"/>`).join('')).join('')+'</svg>';
+const mult=()=>Math.min(5,1+Math.floor(s.streak/5));
+function hud(){
+  const pr=s.mode==='practice';
+  $('l1').textContent=pr?'Correct':'Score';$('score').textContent=pr?`${s.right}/${s.total}`:s.score;
+  $('streak').textContent=s.streak;$('mult').textContent=!pr&&mult()>1?'×'+mult():'';
+  $('l3').textContent=pr?'Best streak':'High score';$('best').textContent=pr?mem.streak:n0(mem.best[deckKey()]);
+  $('life').innerHTML=pr?'Practice, no lives':[0,1,2].map(i=>heart(i<s.lives)).join('');
+  if(!pr){$('life').setAttribute('role','img');$('life').setAttribute('aria-label',s.lives+' lives left')}else{$('life').removeAttribute('role');$('life').removeAttribute('aria-label')}
+}
+function render(){
+  for(const i of['clef','range','mode'])$(i).value=s[i];
+  $('sound').textContent=s.sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',s.sound);
+  const over=s.phase==='over';
+  $('pic').hidden=over;$('msg').hidden=over;$('over').hidden=!over;
+  $('card').className=s.phase==='right'?'ok':s.phase==='miss'?'hit':'idle';
+  hud();
+  document.querySelectorAll('#keys button').forEach(b=>{b.disabled=over;b.className=(s.phase==='right'||s.phase==='miss')&&b.dataset.n===letter(s.card)?'good':s.phase==='miss'&&b.dataset.n===s.said?'bad':''});
+  pal(s.phase==='right'?'good':s.phase==='miss'||over?'bad':'');
+  if(over){
+    $('fin').textContent=`${s.score} points, best run ${s.top} in a row${s.record?'. New high score!':''}`;
+    const w=Object.values(s.missed).map(k=>`${letter(k)} ${place(k)}`);
+    $('weak').textContent='Review: '+w.join('; ')+'.';
+  }else{
+    staff();
+    $('msg').textContent=s.phase==='right'?`${letter(s.card)}!${s.streak%5?'':' '+s.streak+' in a row'}`:s.phase==='miss'?`${letter(s.card)} is ${place(s.card)}. Press ${letter(s.card)} to go on.`:'Which note is this?';
+  }
+}
+
+let toastT;
+function toast(text,big){
+  clearTimeout(toastT);const b=document.createElement('b');b.textContent=text;if(big)b.className='big';
+  $('toast').replaceChildren(b);toastT=setTimeout(()=>$('toast').replaceChildren(),800);
+}
+const CHEER=['Nice','Yes','Got it','Sharp','Bravo'];
+/* ---------- play ---------- */
+function deal(){
+  // Missed notes come up more often; the same card never repeats back to back.
+  const d=deck().filter(k=>!s.card||id(k)!==id(s.card));
+  const w=d.map(k=>{const[r,x]=mem.stats[id(k)]||[0,0];return 1+4*(x+.5)/(r+x+2)+(s.missed[id(k)]?2:0)});
+  let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<d.length-1&&(r-=w[i])>0)i++;
+  s.card=d[i];s.phase='ask';s.said='';render();
+}
+function fresh(){clearTimeout(timer);Object.assign(s,{score:0,streak:0,top:0,lives:3,right:0,total:0,missed:{},record:false,card:null});deal()}
+function answer(n){
+  if(s.phase==='miss'){if(n===letter(s.card)){tone(pitch(s.card),'triangle',.5,.3);if(s.lives<1&&s.mode==='lives'){s.phase='over';render();$('again').focus({preventScroll:true})}else deal()}return}
+  if(s.phase!=='ask')return;
+  const st=mem.stats[id(s.card)]??=[0,0];s.total++;
+  if(n===letter(s.card)){
+    st[0]++;s.right++;const pts=s.mode==='lives'?' +'+10*mult():'';
+    if(s.mode==='lives'){s.score+=10*mult();if(s.score>n0(mem.best[deckKey()])){mem.best[deckKey()]=s.score;s.record=true}}
+    s.streak++;s.top=Math.max(s.top,s.streak);mem.streak=Math.max(mem.streak,s.streak);
+    toast(s.streak%5?CHEER[s.total%5]+'!'+pts:s.streak+' in a row!'+pts,s.streak%5===0);
+    s.phase='right';tone(pitch(s.card),'triangle',.7,.3);timer=setTimeout(deal,800);
+  }else{
+    st[1]++;s.streak=0;$('toast').replaceChildren();s.missed[id(s.card)]=s.card;s.said=n;if(s.mode==='lives')s.lives--;
+    s.phase='miss';tone(92,'sawtooth',.28,.14);
+  }
+  local();save();render();
+}
+$('keys').innerHTML=[...L].map(n=>`<button data-n="${n}">${n}</button>`).join('')+[1,2,4,5,6].map(i=>`<i style="left:${i/7*100}%"></i>`).join('');
+$('keys').onclick=e=>{const b=e.target.closest('button');if(b)answer(b.dataset.n)};
+addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;
+  const n=e.key.toUpperCase();if(n.length===1&&L.includes(n)){e.preventDefault();answer(n)}
+});
+for(const i of['clef','range','mode'])$(i).onchange=e=>{s[i]=e.target.value;e.target.blur();local();fresh()};
+$('sound').onclick=()=>{s.sound=!s.sound;local();$('sound').textContent=s.sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',s.sound)};
+$('again').onclick=fresh;
+$('bg').innerHTML=[[0,9,34,5,'c'],[22,11,18,2,'m'],[72,18,28,7,'m'],[84,23,16,2,'c'],[0,41,14,9,'m'],[4,49,22,2,'k'],[80,52,20,11,'c'],[74,61,12,2,'w'],[0,71,24,4,'w'],[0,76,12,8,'c'],[70,83,30,5,'m'],[88,87,12,3,'k'],[10,93,40,3,'c']].map(([x,y,w,h,c])=>`<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;background:var(--${c})"></i>`).join('');
+
+try{const d=JSON.parse(localStorage.getItem('note-glitch')||'{}');merge(d.mem);const o=d.o||{};
+  if(['treble','bass','both'].includes(o.clef))s.clef=o.clef;if(spans[o.range])s.range=o.range;if(['lives','practice'].includes(o.mode))s.mode=o.mode;if(o.sound===false)s.sound=false}catch{}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({s}));
+let begun=false;
+function start(d){if(begun)return;begun=true;if(d?.s?.card){s=d.s;if(s.phase==='right')deal();else render()}else fresh();if(window.claude?.use)cloud()}
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script></body></html>
